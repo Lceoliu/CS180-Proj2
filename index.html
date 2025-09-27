@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>Fun with Filters and Frequencies</title>
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Merriweather:wght@400;700&family=Source+Sans+Pro:wght@400;600;700&display=swap"
+			rel="stylesheet"
+		/>
+		<link rel="stylesheet" href="assets/css/style.css" />
+		<!-- MathJax for rendering mathematical equations -->
+		<script
+			id="MathJax-script"
+			async
+			src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"
+		></script>
+		<script>
+			window.MathJax = {
+				tex: {
+					inlineMath: [
+						["$", "$"],
+						["\\(", "\\)"],
+					],
+					displayMath: [
+						["$$", "$$"],
+						["\\[", "\\]"],
+					],
+				},
+			};
+		</script>
+	</head>
+	<body>
+		<header>
+			<h1>CS180 Proj2: Fun with Filters and Frequencies</h1>
+		</header>
+
+		<nav>
+			<ul>
+				<li><a href="#part1">Part 1 - Filters</a></li>
+				<li><a href="#part2">Part 2 - Frequencies</a></li>
+				<li><a href="#hybrids">Hybrid Images</a></li>
+				<li><a href="#stacks">Stacks</a></li>
+				<li><a href="#blending">Blending</a></li>
+			</ul>
+		</nav>
+
+		<main>
+			<section id="part1">
+				<h2>Part 1 - Filters and Gradients</h2>
+
+				<article>
+					<h3>Part 1.1 - Convolution from Scratch</h3>
+					<p>
+						Four nested loops is slow, but stepping down to two loops while
+						keeping the same padding logic taught me how to slide kernels across
+						an image without off-by-one errors. Padding border pixels produced
+						cleaner frames.
+					</p>
+					<div class="gallery cols-2">
+						<figure>
+							<img src="assets/images/part1/selfie.jpg" alt="Original image" />
+							<figcaption>Original image.</figcaption>
+						</figure>
+						<figure>
+							<img
+								src="assets/images/part1/out_scratch.png"
+								alt="Nine-by-nine box filter via custom convolution"
+							/>
+							<figcaption>Two-loop convolution.</figcaption>
+						</figure>
+						<figure>
+							<img
+								src="assets/images/part1/out_scratch_4loops.png"
+								alt="Four loop convolution baseline"
+							/>
+							<figcaption>Four-loop baseline.</figcaption>
+						</figure>
+						<figure>
+							<img
+								src="assets/images/part1/out_scipy.png"
+								alt="SciPy filter reference"
+							/>
+							<figcaption>SciPy reference.</figcaption>
+						</figure>
+						<figure>
+							<img
+								src="assets/images/part1/out_opencv.png"
+								alt="OpenCV filter reference"
+							/>
+							<figcaption>OpenCV filter2D.</figcaption>
+						</figure>
+					</div>
+					<div class="code-wrapper">
+						<button class="snippet-toggle" data-snippet="snippet-conv">
+							View code
+						</button>
+						<pre class="code-card" id="snippet-conv">
+"""Padding-aware 2D convolution used in Part 1.1"""
+import numpy as np
+
+def conv_scratch(img: np.ndarray, kernel: np.ndarray) -> np.ndarray:
+    pad_h = kernel.shape[0] // 2
+    pad_w = kernel.shape[1] // 2
+    padded = np.pad(img, ((pad_h, pad_h), (pad_w, pad_w)), mode="edge")
+    out = np.zeros_like(img)
+    for r in range(img.shape[0]):
+        for c in range(img.shape[1]):
+            window = padded[r : r + kernel.shape[0], c : c + kernel.shape[1]]
+            out[r, c] = np.sum(window * kernel)
+    return out
+
+def conv_scratch_4loops(img, kernel) -> np.ndarray:
+    """Perform convolution of an image with a given kernel from scratch using 4 loops."""
+    img_height, img_width = img.shape
+    kernel_height, kernel_width = kernel.shape
+    pad_height = kernel_height // 2
+    pad_width = kernel_width // 2
+
+    # Pad the image to handle borders
+    padded_img = np.pad(
+        img, ((pad_height, pad_height), (pad_width, pad_width)), mode='edge'
+    )
+    output = np.zeros_like(img)
+
+    # Perform convolution using 4 loops
+    for i in range(img_height):
+        for j in range(img_width):
+            sum_value = 0
+            for m in range(kernel_height):
+                for n in range(kernel_width):
+                    sum_value += padded_img[i + m, j + n] * kernel[m, n]
+            output[i, j] = sum_value
+
+    return output
+
+</pre
+						>
+					</div>
+				</article>
+
+				<article>
+					<h3>Part 1.2 - Finite Difference Operator</h3>
+					<p>
+						The Cameraman gradients revealed how directional the scene really
+						is. A threshold of 0.2 times the maximum gradient was the sweet
+						spot, because any lower let noise creep in and any higher erased the
+						tripod legs. The GIF below made that balance obvious.
+					</p>
+					<div class="gallery cols-3">
+						<figure>
+							<img
+								src="assets/images/part2/Ix.png"
+								alt="Cameraman horizontal derivative"
+							/>
+							<figcaption>
+								Horizontal derivative. The horizon stays crisp.
+							</figcaption>
+						</figure>
+						<figure>
+							<img
+								src="assets/images/part2/Iy.png"
+								alt="Cameraman vertical derivative"
+							/>
+							<figcaption>
+								Vertical derivative. Picks out the tripod and lens body.
+							</figcaption>
+						</figure>
+						<figure>
+							<img
+								src="assets/images/part2/gradient_magnitude_0.2.png"
+								alt="Thresholded gradient magnitude"
+							/>
+							<figcaption>
+								Magnitude threshold at 0.2. Noise is suppressed while structure
+								remains.
+							</figcaption>
+						</figure>
+					</div>
+					<figure>
+						<img
+							class="animated"
+							src="assets/images/part2/gradient_magnitude.gif"
+							alt="Gradient threshold sweep animation"
+						/>
+						<figcaption>Gradient threshold sweep.</figcaption>
+					</figure>
+				</article>
+
+				<article>
+					<h3>Part 1.3 - Derivative of Gaussian</h3>
+					<p>
+						Blurring before differentiating quieted the sensor noise without
+						crushing the edges I cared about. Swapping in derivative-of-Gaussian
+						filters gave the same answer in one pass, with the bonus of tying
+						the smoothing bandwidth and derivative into a single knob.
+					</p>
+					<div class="gallery cols-2">
+						<figure>
+							<img
+								src="assets/images/part3/gradient_magnitude_0.15.png"
+								alt="Gaussian smoothed gradient"
+							/>
+							<figcaption>
+								Gaussian pre-blur (sigma 1). Softens foliage noise, keeps
+								geometry.
+							</figcaption>
+						</figure>
+						<figure>
+							<img
+								src="assets/images/part3/dog_gradient_magnitude_0.15.png"
+								alt="Derivative of Gaussian gradient"
+							/>
+							<figcaption>
+								Derivative-of-Gaussian. Same response, simpler to retune.
+							</figcaption>
+						</figure>
+					</div>
+					<blockquote>
+						Blurring first preserved mesoscale structure and spared me from
+						retuning thresholds for every new image. To verify the equivalence
+						of the two approaches, theoretically: $$ \frac{\partial}{\partial
+						x}(G * I) = \frac{\partial G}{\partial x} * I $$
+					</blockquote>
+				</article>
+			</section>
+
+			<section id="part2">
+				<h2>Part 2 - Fun with Frequencies</h2>
+				<p class="lead">
+					Switching to the frequency domain made every artifact feel logical.
+					Once I looked at spectra, I could predict the visual outcome before
+					rendering.
+				</p>
+
+				<article>
+					<h3>Part 2.1 - Unsharp Masking</h3>
+					<p>
+						The two-step and one-step unsharp masks match numerically, but the
+						one-step kernel is tidier to reuse. Normalising after sharpening was
+						essential; without that step, a few bright pixels in the Taj Mahal
+						facade kept clipping.
+					</p>
+					<div class="gallery cols-3">
+						<figure>
+							<img
+								src="assets/images/part4/blurred_taj.jpg"
+								alt="Blurred Taj Mahal"
+							/>
+							<figcaption>
+								Gaussian blur (sigma 1.6). Baseline low frequencies.
+							</figcaption>
+						</figure>
+						<figure>
+							<img
+								src="assets/images/part4/high_freq_taj.jpg"
+								alt="High frequency Taj Mahal"
+							/>
+							<figcaption>
+								High-frequency residual. Highlights brick relief and edges.
+							</figcaption>
+						</figure>
+						<figure>
+							<img
+								src="assets/images/part4/sharpened_taj.jpg"
+								alt="Sharpened Taj Mahal two step"
+							/>
+							<figcaption>
+								Two-step unsharp result. Balanced contrast without halos.
+							</figcaption>
+						</figure>
+					</div>
+					<div class="gallery cols-2">
+						<figure>
+							<img
+								src="assets/images/part4/sharpened_taj_one_step.jpg"
+								alt="Sharpened Taj Mahal one step"
+							/>
+							<figcaption>
+								One-step kernel variant. Matches the two-step output pixel for
+								pixel.
+							</figcaption>
+						</figure>
+						<figure>
+							<img
+								src="assets/images/part4/sharpened_taj_one_step_color.jpg"
+								alt="Sharpened Taj color version"
+							/>
+							<figcaption>
+								Color sharpening. Chrominance stays stable after the gain sweep.
+							</figcaption>
+						</figure>
+					</div>
+					<figure>
+						<img
+							class="animated"
+							src="assets/images/part4/sharpened_selfie_one_step_color.gif"
+							alt="Unsharp masking gain sweep"
+						/>
+						<figcaption>Sharpening sweep on my selfie.</figcaption>
+					</figure>
+				</article>
+			</section>
+
+			<section id="hybrids">
+				<h2>Part 2.2 - Hybrid Images</h2>
+				<p class="lead">Alignment took longer than filtering.</p>
+				<p>
+					Each trio shows the low and high contributors plus the hybrid,
+					followed by a Fourier diagnostic. Derek and Nutmeg is not bad but
+					cannot reach the standard in the original paper; Einstein and Marilyn
+					succeed; Cat and Dog is not perfectly working because the snout
+					mismatch keeps flickering.
+				</p>
+				<div class="gallery cols-3">
+					<figure>
+						<img
+							src="assets/images/hybrid/derek_nutmeg_low.png"
+							alt="Derek low frequencies"
+						/>
+						<figcaption>
+							Derek low band (sigma 8). Silhouette intact, hair softened.
+						</figcaption>
+					</figure>
+					<figure>
+						<img
+							src="assets/images/hybrid/derek_nutmeg_high.png"
+							alt="Nutmeg high frequencies"
+						/>
+						<figcaption>
+							Nutmeg high band (sigma 5). Whiskers stay crisp.
+						</figcaption>
+					</figure>
+					<figure>
+						<img
+							src="assets/images/hybrid/derek_nutmeg_hybrid.png"
+							alt="Derek Nutmeg hybrid"
+						/>
+						<figcaption>Hybrid result.</figcaption>
+					</figure>
+				</div>
+				<div class="gallery cols-2">
+					<figure>
+						<img
+							src="assets/images/hybrid/derek_nutmeg_frequency.png"
+							alt="Derek Nutmeg frequency analysis"
+						/>
+						<figcaption>
+							Frequency analysis. Low band energy hugs the origin.
+						</figcaption>
+					</figure>
+					<figure>
+						<img
+							src="assets/images/hybrid/marilyn_einstein_frequency.png"
+							alt="Marilyn Einstein frequency analysis"
+						/>
+						<figcaption>
+							Hybrid spectrum. High band energy sits on the diagonals.
+						</figcaption>
+					</figure>
+				</div>
+				<div class="gallery cols-3">
+					<figure>
+						<img
+							src="assets/images/hybrid/marilyn_einstein_low.png"
+							alt="Marilyn low frequencies"
+						/>
+						<figcaption>Marilyn low band.</figcaption>
+					</figure>
+					<figure>
+						<img
+							src="assets/images/hybrid/marilyn_einstein_high.png"
+							alt="Einstein high frequencies"
+						/>
+						<figcaption>
+							Einstein high band. Wrinkles and moustache dominate.
+						</figcaption>
+					</figure>
+					<figure>
+						<img
+							src="assets/images/hybrid/marilyn_einstein_hybrid.png"
+							alt="Marilyn Einstein hybrid"
+						/>
+						<figcaption>Hybrid result.</figcaption>
+					</figure>
+				</div>
+				<div class="gallery cols-3">
+					<figure>
+						<img
+							src="assets/images/hybrid/cat_dog_low.png"
+							alt="Cat low frequencies"
+						/>
+						<figcaption>Cat low band.</figcaption>
+					</figure>
+					<figure>
+						<img
+							src="assets/images/hybrid/cat_dog_high.png"
+							alt="Dog high frequencies"
+						/>
+						<figcaption>
+							Dog high band. Nose placement never quite matches.
+						</figcaption>
+					</figure>
+					<figure>
+						<img
+							src="assets/images/hybrid/cat_dog_hybrid.png"
+							alt="Cat Dog hybrid"
+						/>
+						<figcaption>
+							Hybrid result. Works for a heartbeat before the misaligned snout
+							ruins it.
+						</figcaption>
+					</figure>
+				</div>
+				<div class="gallery cols-2">
+					<figure>
+						<img
+							src="assets/images/hybrid/cat_dog_frequency.png"
+							alt="Cat Dog frequency analysis"
+						/>
+						<figcaption>
+							Frequency check. Band separation is fine, spatial registration is
+							not.
+						</figcaption>
+					</figure>
+				</div>
+			</section>
+
+			<section id="stacks">
+				<h2>Part 2.3 - Gaussian and Laplacian Stacks</h2>
+				<p>
+					The auto-exported stack grids show how quickly the low frequencies
+					dominate as you climb the stack. The mask visualization was especially
+					helpful when I softened the seam.
+				</p>
+				<div class="gallery cols-2">
+					<figure>
+						<img
+							src="assets/images/blend/oraple_gaussian.png"
+							alt="Gaussian stack grid"
+						/>
+						<figcaption>
+							Gaussian stack for the skyline pair. Only the first levels keep a
+							sharp seam.
+						</figcaption>
+					</figure>
+				</div>
+				<div class="gallery cols-2">
+					<figure>
+						<img
+							src="assets/images/blend/oraple_laplacian.png"
+							alt="Laplacian stack grid"
+						/>
+						<figcaption>
+							Laplacian stack. Later levels look like abstract art, which is
+							perfect for band-limited detail.
+						</figcaption>
+					</figure>
+				</div>
+			</section>
+
+			<section id="blending">
+				<h2>Part 2.4 - Multiresolution Blending</h2>
+
+				<article>
+					<h3>Apple and Orange Reference</h3>
+					<p>
+						This classic test case confirmed that the stack depth and sigma
+						settings were sensible. A six level stack with sigma 2 keeps citrus
+						textures consistent while hiding the luminance jump.
+					</p>
+					<div class="gallery cols-3">
+						<figure>
+							<img
+								src="assets/images/blend/orange_apple_image_a.png"
+								alt="Apple source image"
+							/>
+							<figcaption>Image A. The apple.</figcaption>
+						</figure>
+						<figure>
+							<img
+								src="assets/images/blend/orange_apple_image_b.png"
+								alt="Orange source image"
+							/>
+							<figcaption>Image B. The orange.</figcaption>
+						</figure>
+						<figure>
+							<img
+								src="assets/images/blend/orange_apple_mask.png"
+								alt="Apple orange mask"
+							/>
+							<figcaption>Step mask.</figcaption>
+						</figure>
+					</div>
+					<div class="gallery cols-2">
+						<figure>
+							<img
+								src="assets/images/blend/orange_apple_blended.png"
+								alt="Blended apple orange"
+							/>
+							<figcaption>Blended result.</figcaption>
+						</figure>
+						<figure>
+							<img
+								src="assets/images/blend/orange_apple_pipeline.png"
+								alt="Apple orange pipeline"
+							/>
+							<figcaption>Pipeline overview.</figcaption>
+						</figure>
+					</div>
+				</article>
+
+				<article>
+					<h3>Binding of Isaac Mashup</h3>
+					<h4>P.S. They are both from the game "The Binding of Isaac".</h4>
+					<p>
+						??? and Apollyon refuse to share a stage in the game, so I let the
+						stacks negotiate a truce. A brush-shaped mask softened with a higher
+						sigma keeps the sketchy outlines from tearing the face apart.
+					</p>
+					<div class="gallery cols-3">
+						<figure>
+							<img
+								src="assets/images/blend/yalan_image_a.png"
+								alt="??? portrait"
+							/>
+							<figcaption>??? reference.</figcaption>
+						</figure>
+						<figure>
+							<img
+								src="assets/images/blend/yalan_image_b.png"
+								alt="Apollyon portrait"
+							/>
+							<figcaption>Apollyon sketch.</figcaption>
+						</figure>
+						<figure>
+							<img
+								src="assets/images/blend/yalan_mask.png"
+								alt="Binding of Isaac mask"
+							/>
+							<figcaption>mask.</figcaption>
+						</figure>
+					</div>
+					<div class="gallery cols-2">
+						<figure>
+							<img
+								src="assets/images/blend/yalan_blended.png"
+								alt="Binding of Isaac blended portrait"
+							/>
+							<figcaption>
+								Blended output. Aha, the 'binding' of two characters.
+							</figcaption>
+						</figure>
+						<figure>
+							<img
+								src="assets/images/blend/yalan_pipeline.png"
+								alt="Binding of Isaac pipeline"
+							/>
+							<figcaption>Pipeline summary.</figcaption>
+						</figure>
+					</div>
+				</article>
+			</section>
+		</main>
+
+		<footer>
+			CS180 - Project 2 - Fun with Filters and Frequencies - Chang Liu
+		</footer>
+
+		<script src="assets/js/main.js" defer></script>
+	</body>
+</html>
